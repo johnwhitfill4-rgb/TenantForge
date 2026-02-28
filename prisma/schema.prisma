@@ -1,0 +1,123 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ApplicationStatus {
+  SCREENING
+  SCORING
+  LEASE_DRAFT
+  SIGNING
+  ONBOARDING
+  COMPLETE
+  HUMAN_REVIEW
+  REJECTED
+}
+
+model Organization {
+  id                String         @id @default(cuid())
+  clerkOrgId        String         @unique
+  name              String
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  settings          OrganizationSetting?
+  subscriptions     Subscription[]
+  properties        Property[]
+  applications      Application[]
+  leases            Lease[]
+  auditLogs         AuditLog[]
+  riskProfiles      RiskProfile[]
+}
+
+model OrganizationSetting {
+  id                      String   @id @default(cuid())
+  organizationId          String   @unique
+  checkrApiKey            String?
+  docusignIntegrationKey  String?
+  seamApiKey              String?
+  stripeCustomerId        String?
+  anthropicApiKey         String?
+  openaiApiKey            String?
+  leaseTemplateMarkdown   String?
+  enableLeaseTxnFee       Boolean  @default(false)
+  primaryBrandColor       String?  @default("#4f46e5")
+  organization            Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+model Subscription {
+  id                   String   @id @default(cuid())
+  organizationId       String
+  stripeCustomerId     String
+  stripeSubscriptionId String   @unique
+  status               String
+  plan                 String
+  createdAt            DateTime @default(now())
+  organization         Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+model Property {
+  id             String   @id @default(cuid())
+  organizationId String
+  address        String
+  unitCount      Int
+  createdAt      DateTime @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+model Application {
+  id               String            @id @default(cuid())
+  organizationId   String
+  propertyAddress  String
+  applicantEmail   String
+  monthlyIncome    Float
+  creditScore      Int?
+  status           ApplicationStatus @default(SCREENING)
+  fcraConsentAt    DateTime?
+  riskScore        Int?
+  riskNarrative    String?
+  checkrCandidateId String?
+  checkrReportId   String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  lease            Lease?
+}
+
+model Lease {
+  id               String   @id @default(cuid())
+  organizationId   String
+  applicationId    String   @unique
+  markdown         String
+  pdfUrl           String?
+  docusignEnvelopeId String?
+  seamAccessPayload Json?
+  signedAt         DateTime?
+  createdAt        DateTime @default(now())
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  application      Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+}
+
+model RiskProfile {
+  id                  String   @id @default(cuid())
+  organizationId      String
+  minScoreForAutoPass Int      @default(60)
+  minCreditScore      Int      @default(620)
+  allowEvictionLookbackYears Int @default(7)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  organization        Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id             String   @id @default(cuid())
+  organizationId String
+  actor          String
+  action         String
+  metadata       Json
+  createdAt      DateTime @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
